@@ -1,0 +1,6 @@
+node_modules/
+out/
+.remotion/
+render-props.json
+ep01-props.json
+*.log

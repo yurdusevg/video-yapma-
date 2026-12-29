@@ -1,0 +1,72 @@
+name: Render Remotion Episode (Cloud)
+
+on:
+  workflow_dispatch:
+    inputs:
+      episode:
+        description: "Bölüm kodu (EP01 - EP10)"
+        required: true
+        default: "EP01"
+        type: choice
+        options:
+          - EP01
+          - EP02
+          - EP03
+          - EP04
+          - EP05
+          - EP06
+          - EP07
+          - EP08
+          - EP09
+          - EP10
+      frames:
+        description: "Kare aralığı (ör. 0-1349 veya tümü için boş bırakın)"
+        required: false
+        default: ""
+        type: string
+      enableAudio:
+        description: "Ses katmanını aktif et (public/epXX/mp3 varsa true)"
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Render MP4 in Cloud
+        run: |
+          EP="${{ inputs.episode }}"
+          EP_NUM=$((10#${EP#EP}))
+          PROPS="{\"episodeNumber\":${EP_NUM},\"enableAudio\":${{ inputs.enableAudio }},\"musicVolume\":0.35,\"voiceVolume\":1.0}"
+          FRAME_ARG=""
+          if [ -n "${{ inputs.frames }}" ]; then
+            FRAME_ARG="--frames=${{ inputs.frames }}"
+          fi
+          mkdir -p out
+          npx remotion render src/index.ts "MehmetBordo-${EP}" "out/${EP}.mp4" --props="${PROPS}" ${FRAME_ARG}
+
+      - name: Upload rendered MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-${{ inputs.episode }}
+          path: out/*.mp4
+          retention-days: 14
