@@ -113,6 +113,7 @@ export const SeriesEpisode: React.FC<SeriesEpisodeProps> = ({
         beatTitle={activeBeat.title}
         beatIndex={activeBeatIndex}
         activeCharacter={activeCharacter}
+        isSpeaking={Boolean(activeCaption)}
       />
 
       {/* Sağ Üst Kanal Filigranı */}
