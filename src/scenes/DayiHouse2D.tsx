@@ -3,54 +3,11 @@ import { AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, us
 
 export type CharacterId = "mehmet" | "erdem" | "yenge" | "dayi";
 
-type CharacterFraming = {
-  file: string;
-  label: string;
-  accentColor: string;
-  /** Model sayfasındaki portre/figür odak noktası (etiketleri kadraj dışında bırakır) */
-  portraitPos: string;
-  fullBodyPos: string;
-  portraitScale: number;
-  bodyScale: number;
-};
-
-const CHARACTERS: Record<CharacterId, CharacterFraming> = {
-  mehmet: {
-    file: "characters/mehmet.jpg",
-    label: "MEHMET",
-    accentColor: "#e11d48",
-    portraitPos: "82% 16%",
-    fullBodyPos: "18% 42%",
-    portraitScale: 2.15,
-    bodyScale: 1.55,
-  },
-  erdem: {
-    file: "characters/erdem.jpg",
-    label: "ERDEM",
-    accentColor: "#f59e0b",
-    portraitPos: "82% 16%",
-    fullBodyPos: "18% 42%",
-    portraitScale: 2.15,
-    bodyScale: 1.55,
-  },
-  yenge: {
-    file: "characters/yenge.jpg",
-    label: "YENGE",
-    accentColor: "#a855f7",
-    portraitPos: "82% 18%",
-    fullBodyPos: "18% 44%",
-    portraitScale: 2.15,
-    bodyScale: 1.55,
-  },
-  dayi: {
-    file: "characters/dayi.jpg",
-    label: "DAYI",
-    accentColor: "#d97706",
-    portraitPos: "82% 18%",
-    fullBodyPos: "18% 44%",
-    portraitScale: 2.15,
-    bodyScale: 1.55,
-  },
+const CHARACTER_ACCENTS: Record<CharacterId, { label: string; color: string }> = {
+  mehmet: { label: "MEHMET", color: "#e11d48" },
+  erdem: { label: "ERDEM", color: "#f59e0b" },
+  yenge: { label: "YENGE", color: "#a855f7" },
+  dayi: { label: "DAYI", color: "#d97706" },
 };
 
 const DUST_MOTES = Array.from({ length: 18 }, (_, i) => ({
@@ -78,199 +35,180 @@ export const DayiHouse2D: React.FC<{
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const char = CHARACTERS[activeCharacter] ?? CHARACTERS.mehmet;
+  const meta = CHARACTER_ACCENTS[activeCharacter] ?? CHARACTER_ACCENTS.mehmet;
 
-  // Sahne/karakter giriş yay animasyonu
   const localBeatFrame = frame % 900;
   const enter = spring({
     frame: localBeatFrame,
     fps,
-    config: { damping: 16, stiffness: 90 },
+    config: { damping: 16, stiffness: 85 },
   });
 
   // Nefes alma & konuşma canlılığı
-  const breatheY = Math.sin(frame / 16) * 6;
-  const breatheScale = 1 + Math.sin(frame / 16) * 0.012;
-  const headTilt = Math.sin(frame / 34) * 1.4;
-  const speakBounce = isSpeaking ? Math.abs(Math.sin(frame / 3.2)) * 5 : 0;
-  const speakScale = isSpeaking ? 1 + Math.abs(Math.sin(frame / 3.2)) * 0.018 : 1;
-
-  // El feneri / gaz lambası salınımı ve ışık hüzmesi
+  const breatheY = Math.sin(frame / 16) * 5;
+  const speakBounce = isSpeaking ? Math.abs(Math.sin(frame / 3.2)) * 7 : 0;
   const sway = interpolate(Math.sin(frame / 28), [-1, 1], [-10, 10]);
-  const lanternGlow = interpolate(Math.sin(frame / 11), [-1, 1], [0.35, 0.7]);
+  const lanternGlow = interpolate(Math.sin(frame / 11), [-1, 1], [0.38, 0.72]);
   const beamAngle = interpolate(Math.sin(frame / 42), [-1, 1], [-12, 12]);
 
-  // Kamera hafif nefes/pan hareketi
-  const camX = interpolate(Math.sin(frame / 65), [-1, 1], [-16, 16]);
-  const useCloseUp = beatIndex % 2 === 1 || isSpeaking;
-  const targetPos = useCloseUp ? char.portraitPos : char.fullBodyPos;
-  const baseScale = useCloseUp ? char.portraitScale : char.bodyScale;
-
-  // Tavan gıcırtısı / gerilim anında hafif kamera titremesi (kare 2800-2900 civarı)
+  // Tavan gıcırtısı / gerilim anında kamera titremesi
   const isTension = frame >= 2800 && frame <= 2950;
   const shakeX = isTension ? Math.sin(frame * 2.7) * 5 : 0;
   const shakeY = isTension ? Math.cos(frame * 3.1) * 4 : 0;
 
+  // Sahne pozu seçimi: yakın plan portre vs tam boy yürüyüş/duruş
+  const isCloseUp = beatIndex % 2 === 1 && isSpeaking;
+  const poseFile = isCloseUp
+    ? `characters/cutouts/${activeCharacter}/portrait.png`
+    : beatIndex % 2 === 0
+    ? `characters/cutouts/${activeCharacter}/walk.png`
+    : `characters/cutouts/${activeCharacter}/front.png`;
+
+  // İkinci karakter (arka planda hafif gölgede eşlik eden kardeş figürü)
+  const companion: CharacterId = activeCharacter === "erdem" ? "mehmet" : "erdem";
+  const showCompanion = !isCloseUp && (activeCharacter === "mehmet" || activeCharacter === "erdem");
+
   return (
     <AbsoluteFill
       style={{
-        background: "radial-gradient(circle at 50% 34%, #26161b 0%, #100c13 55%, #06070a 100%)",
+        background: "linear-gradient(180deg, #120d12 0%, #1c1418 52%, #08090e 100%)",
         overflow: "hidden",
         transform: `translate(${shakeX}px, ${shakeY}px)`,
       }}
     >
-      {/* Arka Plan: Dayı Evi Ahşap Kiriş, Pencere & Sallanan Lamba */}
+      {/* Dayı Evi 2D Mekan Arka Planı */}
       <svg
         width="1080"
         height="1920"
         viewBox="0 0 1080 1920"
-        style={{ position: "absolute", inset: 0, opacity: 0.78 }}
+        style={{ position: "absolute", inset: 0 }}
       >
         <defs>
           <linearGradient id="beamGrad" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.28" />
             <stop offset="100%" stopColor="#fbbf24" stopOpacity="0" />
           </linearGradient>
+          <radialGradient id="floorGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.18" />
+            <stop offset="100%" stopColor="#08090e" stopOpacity="0" />
+          </radialGradient>
         </defs>
 
+        {/* Tavan ve Ahşap Kirişler */}
         <rect x="0" y="0" width="1080" height="230" fill="#140f12" />
-        <rect x="56" y="0" width="38" height="1920" fill="#1b1417" opacity="0.72" />
-        <rect x="986" y="0" width="38" height="1920" fill="#1b1417" opacity="0.72" />
+        <rect x="44" y="0" width="42" height="1920" fill="#1a1316" />
+        <rect x="994" y="0" width="42" height="1920" fill="#1a1316" />
 
-        {/* Pencere Silueti */}
+        {/* Pencere ve Gece Işığı */}
         <rect
-          x="110"
-          y="320"
-          width="210"
-          height="300"
+          x="115"
+          y="330"
+          width="225"
+          height="325"
           rx="10"
-          fill="#0b1120"
+          fill="#0b1326"
           stroke="#4b3832"
-          strokeWidth="10"
+          strokeWidth="12"
         />
-        <line x1="215" y1="320" x2="215" y2="620" stroke="#4b3832" strokeWidth="6" />
-        <line x1="110" y1="470" x2="320" y2="470" stroke="#4b3832" strokeWidth="6" />
+        <line x1="227" y1="330" x2="227" y2="655" stroke="#4b3832" strokeWidth="7" />
+        <line x1="115" y1="492" x2="340" y2="492" stroke="#4b3832" strokeWidth="7" />
 
-        {/* Kilitli Kapı Silueti */}
+        {/* Kilitli Koridor Kapısı */}
         <rect
-          x="730"
-          y="360"
-          width="240"
-          height="600"
+          x="720"
+          y="365"
+          width="245"
+          height="660"
           rx="8"
-          fill="#1f1417"
+          fill="#221518"
           stroke="#5c3a3e"
-          strokeWidth="8"
+          strokeWidth="9"
         />
-        <circle cx="770" cy="670" r="12" fill="#f59e0b" />
+        <circle cx="762" cy="695" r="13" fill="#f59e0b" />
+
+        {/* Ahşap Zemin */}
+        <rect x="0" y="1025" width="1080" height="895" fill="#0d0b10" />
+        <line x1="0" y1="1025" x2="1080" y2="1025" stroke="#2c2125" strokeWidth="4" />
+        <ellipse cx="540" cy="1490" rx="440" ry="110" fill="url(#floorGlow)" />
 
         {/* Sallanan Lamba Işık Hüzmesi */}
         <g transform={`rotate(${beamAngle}, ${540 + sway}, 290)`}>
           <polygon
-            points={`${520 + sway},295 ${560 + sway},295 ${920 + sway},1650 ${160 + sway},1650`}
+            points={`${520 + sway},295 ${560 + sway},295 ${950 + sway},1720 ${130 + sway},1720`}
             fill="url(#beamGrad)"
             opacity={lanternGlow}
           />
         </g>
-        <circle cx={540 + sway} cy="300" r="240" fill="#f59e0b" opacity={lanternGlow * 0.25} />
+        <circle cx={540 + sway} cy="300" r="240" fill="#f59e0b" opacity={lanternGlow * 0.24} />
         <line x1="540" y1="0" x2={540 + sway} y2="285" stroke="#3f3f46" strokeWidth="4" />
         <circle cx={540 + sway} cy="298" r="16" fill="#fde047" />
       </svg>
 
-      {/* Canlandırılmış Karakter Kadrajı */}
+      {/* Eşlik Eden İkinci Karakter (Arka Plan Sol/Sağ - Şeffaf PNG) */}
+      {showCompanion ? (
+        <div
+          style={{
+            position: "absolute",
+            bottom: 360,
+            right: 85,
+            width: 390,
+            height: 980,
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "flex-end",
+            opacity: 0.72,
+            filter: "brightness(0.72) contrast(1.06)",
+            transform: `translateY(${Math.sin((frame + 18) / 17) * 4}px)`,
+          }}
+        >
+          <Img
+            src={staticFile(`characters/cutouts/${companion}/front.png`)}
+            style={{
+              maxWidth: "100%",
+              maxHeight: "100%",
+              objectFit: "contain",
+              filter: "drop-shadow(0 22px 26px rgba(0,0,0,0.85))",
+            }}
+          />
+        </div>
+      ) : null}
+
+      {/* Ana Karakter (Şeffaf PNG — Doğrudan Sahne İçinde) */}
       <AbsoluteFill
         style={{
-          justifyContent: "center",
-          alignItems: "center",
-          paddingTop: 110,
-          paddingBottom: 220,
+          justifyContent: "flex-end",
+          alignItems: showCompanion ? "flex-start" : "center",
+          paddingLeft: showCompanion ? 95 : 0,
+          paddingBottom: isCloseUp ? 370 : 320,
+          pointerEvents: "none",
         }}
       >
         <div
           style={{
-            width: 840,
-            height: 1100,
-            borderRadius: 32,
-            overflow: "hidden",
-            position: "relative",
-            border: `2px solid ${char.accentColor}66`,
-            boxShadow: `0 32px 96px rgba(0,0,0,0.9), 0 0 70px ${char.accentColor}38`,
-            opacity: interpolate(enter, [0, 1], [0.4, 1]),
-            transform: `translateY(${interpolate(enter, [0, 1], [28, 0]) + breatheY - speakBounce}px) scale(${
-              breatheScale * speakScale
+            width: isCloseUp ? 640 : 520,
+            height: isCloseUp ? 840 : 1140,
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "flex-end",
+            opacity: interpolate(enter, [0, 1], [0.25, 1]),
+            transform: `translateY(${interpolate(enter, [0, 1], [40, 0]) + breatheY - speakBounce}px) scale(${
+              isSpeaking ? 1.02 : 1
             })`,
           }}
         >
-          {/* Karakter Görseli (Etiketleri kesip sadece karaktere odaklanır + kafa/nefes hareketi) */}
           <Img
-            src={staticFile(char.file)}
+            src={staticFile(poseFile)}
             style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              objectPosition: targetPos,
-              transform: `scale(${baseScale}) translateX(${camX}px) rotate(${headTilt}deg)`,
-              transformOrigin: "50% 40%",
+              maxWidth: "100%",
+              maxHeight: "100%",
+              objectFit: "contain",
+              filter: `drop-shadow(0 28px 34px rgba(0,0,0,0.9)) drop-shadow(0 0 22px ${meta.color}44)`,
             }}
           />
-
-          {/* Konuşma / Lamba Parlaması Overlay */}
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              background: `radial-gradient(circle at 50% 35%, rgba(251, 191, 36, ${
-                isSpeaking ? 0.16 : 0.06
-              }) 0%, transparent 62%)`,
-              mixBlendMode: "screen",
-              pointerEvents: "none",
-            }}
-          />
-
-          {/* Koyu Alt/Üst Vinyet */}
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              background:
-                "linear-gradient(180deg, rgba(6,7,10,0.6) 0%, rgba(6,7,10,0.02) 32%, rgba(6,7,10,0.18) 68%, rgba(6,7,10,0.92) 100%)",
-            }}
-          />
-
-          {/* Karakter İsim Etiketi & Canlı Konuşma İndikatörü */}
-          <div
-            style={{
-              position: "absolute",
-              top: 24,
-              left: 24,
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              padding: "8px 18px",
-              borderRadius: 12,
-              background: "rgba(9, 10, 15, 0.82)",
-              border: `1px solid ${char.accentColor}99`,
-              color: "#fbbf24",
-              fontSize: 22,
-              fontWeight: 800,
-              letterSpacing: 3,
-            }}
-          >
-            <span
-              style={{
-                width: 10,
-                height: 10,
-                borderRadius: "50%",
-                background: isSpeaking ? "#22c55e" : char.accentColor,
-                boxShadow: isSpeaking ? "0 0 12px #22c55e" : "none",
-              }}
-            />
-            {char.label} • BÖLÜM {episode}
-          </div>
         </div>
       </AbsoluteFill>
 
-      {/* Uçuşan Toz Zerreleri / Kıvılcımlar */}
+      {/* Uçuşan Toz Zerreleri */}
       <AbsoluteFill style={{ pointerEvents: "none" }}>
         {DUST_MOTES.map((mote) => {
           const y = (mote.baseY - frame * mote.speed * 2.2 + 1920 * 10) % 1920;
@@ -295,11 +233,11 @@ export const DayiHouse2D: React.FC<{
         })}
       </AbsoluteFill>
 
-      {/* Alt Sahne Adı */}
+      {/* Sahne Alt Bilgi Şeridi */}
       <div
         style={{
           position: "absolute",
-          top: 260,
+          top: 255,
           left: 0,
           right: 0,
           textAlign: "center",
@@ -310,7 +248,7 @@ export const DayiHouse2D: React.FC<{
           textShadow: "0 2px 10px rgba(0,0,0,0.9)",
         }}
       >
-        {beatTitle.toUpperCase()}
+        {beatTitle.toUpperCase()} • BÖLÜM {episode}
       </div>
     </AbsoluteFill>
   );
